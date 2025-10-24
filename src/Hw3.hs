@@ -16,6 +16,8 @@ data Expr = PlusE Expr Expr
           | TimesE Expr Expr
           | NumE Int
 
+
+
 -- | `simpleEval` takes an expr `e`, evaluates it, and returns its value as an `Int`.
 --
 -- >>> simpleEval (NumE 8)
@@ -30,8 +32,29 @@ data Expr = PlusE Expr Expr
 -- >>> simpleEval (MinusE (NumE (-3)) (PlusE (NumE 1) (NumE 2)))
 -- -6
 
+
+
+
 simpleEval :: Expr -> Int
-simpleEval expr = error "TBD: simpleEval"
+simpleEval expression = 
+    case expression of
+        NumE num -> num
+        PlusE expr1 expr2 -> 
+            let val1 = simpleEval expr1
+                val2 = simpleEval expr2
+            in
+                val1 + val2
+        MinusE ex1 ex2 -> 
+            let result1 = simpleEval ex1
+                result2 = simpleEval ex2
+            in
+                result1 - result2
+        TimesE left right -> 
+            let leftVal = simpleEval left
+                rightVal = simpleEval right
+            in
+                leftVal * rightVal
+
 
 
 
@@ -68,10 +91,13 @@ simpleEval expr = error "TBD: simpleEval"
 -- >>> opMaybe (\x y -> x + y + 5) Nothing (Just 2)
 -- Nothing
 
+
+
+
+
 opMaybe :: (Int -> Int -> Int) -> Maybe Int -> Maybe Int -> Maybe Int
-opMaybe op m1 m2 = error "TBD: opMaybe"
-
-
+opMaybe op (Just x) (Just y) = Just (op x y)
+opMaybe _ _ _ = Nothing
 
 
 
@@ -82,6 +108,17 @@ data VarExpr = PlusVE VarExpr VarExpr
              | Var String
 
 type ListEnv = [(String, Int)]
+
+
+
+lookupVar :: String -> ListEnv -> Maybe Int
+lookupVar _ [] = Nothing
+lookupVar s ((k, v) : rest)
+  | s == k    = Just v
+  | otherwise = lookupVar s rest
+
+
+
 
 -- | `varExprListEval` takes an expression `e` of type `VarExpr`
 --   and an environment `env` of type `ListEnv`
@@ -106,13 +143,38 @@ type ListEnv = [(String, Int)]
 -- Just 21
 
 varExprListEval :: ListEnv -> VarExpr -> Maybe Int
-varExprListEval env expr = error "TBD: varEval"
-
-
+varExprListEval listEnv expr = 
+    case expr of
+        NumVE number -> Just number
+        Var varName -> lookupVar varName listEnv
+        PlusVE leftExpr rightExpr -> 
+            let result1 = varExprListEval listEnv leftExpr
+                result2 = varExprListEval listEnv rightExpr
+            in
+                if result1 == Nothing then Nothing
+                else if result2 == Nothing then Nothing
+                else opMaybe (+) result1 result2
+        MinusVE expr1 expr2 -> 
+            let evalExpr1 = varExprListEval listEnv expr1
+                evalExpr2 = varExprListEval listEnv expr2
+            in
+                if evalExpr1 == Nothing then Nothing
+                else if evalExpr2 == Nothing then Nothing
+                else opMaybe (-) evalExpr1 evalExpr2
+        TimesVE part1 part2 -> 
+            let resLeft = varExprListEval listEnv part1
+                resRight = varExprListEval listEnv part2
+            in
+                if resLeft == Nothing then Nothing
+                else if resRight == Nothing then Nothing
+                else opMaybe (*) resLeft resRight
 
 
 
 type FunEnv = String -> Maybe Int
+
+
+
 
 -- | `varExprFunEval` takes an expression `e` of type `VarExpr`
 --   and an environment `env` of type `FunEnv`
@@ -136,10 +198,35 @@ type FunEnv = String -> Maybe Int
 -- >>> varExprFunEval (\v -> Nothing) (TimesVE (NumVE 7) (NumVE 3))
 -- Just 21
 
+
+
+
 varExprFunEval :: FunEnv -> VarExpr -> Maybe Int
-varExprFunEval env expr = error "TBD: varExprFunEval"
-
-
+varExprFunEval funcEnv expression = 
+    case expression of
+        NumVE num -> Just num
+        Var varName -> funcEnv varName
+        PlusVE exprA exprB -> 
+            let evalA = varExprFunEval funcEnv exprA
+                evalB = varExprFunEval funcEnv exprB
+            in
+                if evalA == Nothing then Nothing
+                else if evalB == Nothing then Nothing
+                else opMaybe (+) evalA evalB
+        MinusVE ex1 ex2 -> 
+            let firstEval = varExprFunEval funcEnv ex1
+                secondEval = varExprFunEval funcEnv ex2
+            in
+                if firstEval == Nothing then Nothing
+                else if secondEval == Nothing then Nothing
+                else opMaybe (-) firstEval secondEval
+        TimesVE elem1 elem2 -> 
+            let evalLeft = varExprFunEval funcEnv elem1
+                evalRight = varExprFunEval funcEnv elem2
+            in
+                if evalLeft == Nothing then Nothing
+                else if evalRight == Nothing then Nothing
+                else opMaybe (*) evalLeft evalRight
 
 
 -- | `show` takes a `VarExpr` and returns a printable string representation of it.
@@ -164,7 +251,12 @@ varExprFunEval env expr = error "TBD: varExprFunEval"
 
 instance Show VarExpr where
   show :: VarExpr -> String
-  show expr = error "TBD: show"
+  show (NumVE n) = show n
+  show (Var s) = s
+  show (PlusVE e1 e2) = "(" ++ show e1 ++ " + " ++ show e2 ++ ")"
+  show (MinusVE e1 e2) = "(" ++ show e1 ++ " - " ++ show e2 ++ ")"
+  show (TimesVE e1 e2) = "(" ++ show e1 ++ " * " ++ show e2 ++ ")"
+
 
 
 
@@ -186,12 +278,18 @@ instance Show VarExpr where
 -- >>> (TimesVE (NumVE 7) (NumVE 3)) == (TimesVE (NumVE 7) (Var "x")))
 -- False
 
+
+
 instance Eq VarExpr where
-  (==) :: VarExpr -> VarExpr -> Bool
-  (==) expr1 expr2 = error "TBD: (==)"
-
-
-
+    (==) :: VarExpr -> VarExpr -> Bool
+    exprOne == exprTwo = 
+        let evalOne = varExprEval (emptyEnv :: ListEnv) exprOne
+            evalTwo = varExprEval (emptyEnv :: ListEnv) exprTwo
+        in
+            case (evalOne, evalTwo) of
+                (Just n1, Just n2) -> n1 == n2
+                (Nothing, Nothing) -> True
+                _ -> False
 
 -- | A type class for environments
 --
@@ -213,34 +311,40 @@ instance Eq VarExpr where
 -- >>> lookupInEnv "y" (extendEnv "x" 3 (extendEnv "y" 4 (emptyEnv :: FunEnv)))
 -- Just 4
 
+
+
+
+
 class Env a where
-  emptyEnv :: a
-  lookupInEnv :: String -> a -> Maybe Int
-  extendEnv :: String -> Int -> a -> a
+    emptyEnv :: a
+    lookupInEnv :: String -> a -> Maybe Int
+    extendEnv :: String -> Int -> a -> a
 
 instance Env ListEnv where
-  emptyEnv :: ListEnv
-  emptyEnv = error "TBD: emptyEnv"
+    emptyEnv :: ListEnv
+    emptyEnv = []
 
+    lookupInEnv :: String -> ListEnv -> Maybe Int
+    lookupInEnv key environment = 
+        lookupVar key environment
 
-  lookupInEnv :: String -> ListEnv -> Maybe Int
-  lookupInEnv s env = error "TBD: lookupInEnv"
-
-
-  extendEnv :: String -> Int -> ListEnv -> ListEnv
-  extendEnv s n env = error "TBD: extendEnv"
+    extendEnv :: String -> Int -> ListEnv -> ListEnv
+    extendEnv variable value environment = 
+        (variable, value) : environment
 
 instance Env FunEnv where
-  emptyEnv :: FunEnv
-  emptyEnv = error "TBD: emptyEnv"
+    emptyEnv :: FunEnv
+    emptyEnv = \_ -> Nothing
+
+    lookupInEnv :: String -> FunEnv -> Maybe Int
+    lookupInEnv key environment = environment key
+
+    extendEnv :: String -> Int -> FunEnv -> FunEnv
+    extendEnv variable value environment = 
+        \name -> if name == variable then Just value 
+                 else environment name
 
 
-  lookupInEnv :: String -> FunEnv -> Maybe Int
-  lookupInEnv s env = error "TBD: lookupInEnv"
-
-
-  extendEnv :: String -> Int -> FunEnv -> FunEnv
-  extendEnv s n env = error "TBD: extendEnv"
 
 
 
@@ -282,9 +386,34 @@ instance Env FunEnv where
 -- Just 21
 
 varExprEval :: Env a => a -> VarExpr -> Maybe Int
-varExprEval env expr = error "TBD: varExprEval"
-
-
+varExprEval env expression = 
+    case expression of
+        NumVE number -> Just number
+        Var variable -> lookupInEnv variable env
+        PlusVE expr1 expr2 -> 
+            let
+                eval1 = varExprEval env expr1
+                eval2 = varExprEval env expr2
+            in
+                if eval1 == Nothing then Nothing
+                else if eval2 == Nothing then Nothing
+                else opMaybe (+) eval1 eval2
+        MinusVE exp1 exp2 -> 
+            let
+                firstResult = varExprEval env exp1
+                secondResult = varExprEval env exp2
+            in
+                if firstResult == Nothing then Nothing
+                else if secondResult == Nothing then Nothing
+                else opMaybe (-) firstResult secondResult
+        TimesVE elem1 elem2 -> 
+            let
+                left = varExprEval env elem1
+                right = varExprEval env elem2
+            in
+                if left == Nothing then Nothing
+                else if right == Nothing then Nothing
+                else opMaybe (*) left right
 
 
 
@@ -328,10 +457,22 @@ varExprEval env expr = error "TBD: varExprEval"
 -- >>> evalAll (extendEnv "z" 3 (emptyEnv :: FunEnv)) [NumVE 1, Var "x", Var "z"]
 -- [Just 1, Nothing, Just 3]]
 
+
+
+
 evalAll :: Env a => a -> [VarExpr] -> [Maybe Int]
-evalAll env exprs = map f exprs
-  where f :: VarExpr -> Maybe Int
-        f expr = error "TBD: evalAll"
+evalAll env expressions = 
+    let 
+        evaluator expr = 
+            let result = varExprEval env expr
+            in
+                if result == Nothing then Nothing
+                else result
+    in
+        map evaluator expressions
+
+
+
 
 
 
@@ -379,8 +520,18 @@ evalAll env exprs = map f exprs
 -- >>> sumEval (extendEnv "z" 3 (emptyEnv :: FunEnv)) [NumVE 1, Var "x", Var "z"]
 -- Nothing
 
+
+
 sumEval :: Env a => a -> [VarExpr] -> Maybe Int
-sumEval env exprs = foldr f (Just 0) exprs
-  where f :: VarExpr -> Maybe Int -> Maybe Int
-        f expr m = error "TBD: sumEval"
+sumEval env exprList = 
+    let
+        folder elem acc = 
+            let result = varExprEval env elem
+            in
+                if result == Nothing then Nothing
+                else 
+                    if acc == Nothing then Nothing
+                    else opMaybe (+) result acc
+    in
+        foldr folder (Just 0) exprList
 
